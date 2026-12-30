@@ -205,7 +205,6 @@ Automated test runs use the same cluster as development. How tests deploy and is
 
 - Linux: Docker Engine, `*.localhost` resolution, and the full `up`/`down` path.
 - Colima on macOS: not tested.
-- Recommended free disk space. Needs a measurement without Harbor.
 - `local-registry-hosting` ConfigMap discovery: applied, not checked against a tool that uses it.
 - Whether the kind node restarts after a Docker Desktop restart.
 

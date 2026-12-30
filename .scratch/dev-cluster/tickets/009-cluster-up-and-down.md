@@ -4,9 +4,9 @@
 
 **Blocked by:** None — can start immediately.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Before the first run on this Mac, the prototype `devkube` cluster (created without the containerd `config_path` patch) is deleted.
-- [ ] `devkube up` creates the cluster with port 80 mapped to `127.0.0.1` and the containerd `config_path` patch set.
-- [ ] `kubectl get nodes` works with context `kind-devkube`.
-- [ ] `devkube down` deletes the cluster and removes the `kind-devkube` context from kubeconfig.
+- [x] Before the first run on this Mac, the prototype `devkube` cluster (created without the containerd `config_path` patch) is deleted.
+- [x] `devkube up` creates the cluster with port 80 mapped to `127.0.0.1` and the containerd `config_path` patch set.
+- [x] `kubectl get nodes` works with context `kind-devkube`.
+- [x] `devkube down` deletes the cluster and removes the `kind-devkube` context from kubeconfig.

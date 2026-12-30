@@ -6,3 +6,7 @@ resources:
 - deployment.yaml
 - service.yaml
 - ingress.yaml
+images:
+- name: localhost:5001/dev/sample
+  newName: localhost:5001/dev/sample
+  newTag: 5f33e0a

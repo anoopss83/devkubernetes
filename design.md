@@ -135,17 +135,19 @@ Each build gets a unique tag, such as the git short SHA. The manifest's tag is u
 
 ### Build, push, deploy
 
-Documented in each app's repo. No bootstrap push script and no per-app Makefile.
+Documented in each app's repo. No bootstrap push script and no per-app Makefile. The reference app is `examples/sample-app/`.
+
+Run from the app's root, with the standalone `kustomize` binary. `kubectl`'s built-in kustomize has no `edit` subcommand.
 
 ```sh
 TAG=$(git rev-parse --short HEAD)
 docker build -t localhost:5001/dev/<app>:$TAG .
 docker push localhost:5001/dev/<app>:$TAG
 cd k8s && kustomize edit set image localhost:5001/dev/<app>=localhost:5001/dev/<app>:$TAG
-kubectl apply -k k8s
+kubectl apply -k .
 ```
 
-**Unverified:** the full loop with an app manifest. The registry pull was verified with a pod that ran `localhost:5001/dev/prototype-test:1`, not with an app's `kustomize` build.
+**Verified** with `examples/sample-app` on the Mac with the `devkube` cluster. Each command exited 0. The rollout completed, the Deployment ran `localhost:5001/dev/sample:<tag>`, and `http://sample.localhost/` returned 200. The first request sent right after `apply` can return Traefik's `404 page not found` for a few seconds, until Traefik loads the new Ingress. Retry before treating it as a failure.
 
 ## App manifests
 
@@ -206,7 +208,6 @@ Automated test runs use the same cluster as development. How tests deploy and is
 - Recommended free disk space. Needs a measurement without Harbor.
 - `local-registry-hosting` ConfigMap discovery: applied, not checked against a tool that uses it.
 - Whether the kind node restarts after a Docker Desktop restart.
-- Full app loop with `kustomize edit set image` and `kubectl apply -k`.
 
 ## Out of scope
 

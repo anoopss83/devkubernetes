@@ -5,5 +5,5 @@ metadata:
   namespace: kube-public
 data:
   localRegistryHosting.v1: |
-    host: "localhost:5001"
+    host: "localhost:{{.Registry.Port}}"
     help: "https://kind.sigs.k8s.io/docs/user/local-registry/"

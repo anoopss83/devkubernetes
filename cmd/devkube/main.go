@@ -8,15 +8,23 @@ import (
 )
 
 func main() {
-	if len(os.Args) != 2 {
+	if len(os.Args) < 2 {
 		usage()
 	}
 
 	var err error
 	switch os.Args[1] {
 	case "up":
-		err = up(execRun, httpProbe, productionHost(), os.Stdout)
+		cfg, perr := parseUp(os.Args[2:], configPath, os.Stderr)
+		if perr != nil {
+			fmt.Fprintln(os.Stderr, "devkube:", perr)
+			os.Exit(2)
+		}
+		err = up(execRun, httpProbe, productionHost(), cfg, os.Stdout)
 	case "down":
+		if len(os.Args) != 2 {
+			usage()
+		}
 		err = down(execRun, os.Stdout)
 	default:
 		usage()
@@ -28,7 +36,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: devkube up|down")
+	fmt.Fprintln(os.Stderr, "usage: devkube up [--registry-port N] [--traefik-chart-version V] [--node-image I] | devkube down")
 	os.Exit(2)
 }
 

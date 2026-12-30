@@ -32,14 +32,14 @@ Team defaults live in `devkube.yaml` at the repo root. Flags override the file.
 
 ## Deploying an app
 
-Each app keeps its manifests in its own repo, with its own namespace and Ingress at `<app>.localhost`. The workflow below is pending ticket [016](.scratch/dev-cluster/tickets/016-developer-loop-with-sample-app.md).
+Each app keeps its manifests in its own repo, with its own namespace and Ingress at `<app>.localhost`. [examples/sample-app](examples/sample-app/) is a working reference. Run these from the app's root, with the standalone `kustomize` binary:
 
 ```sh
 TAG=$(git rev-parse --short HEAD)
 docker build -t localhost:5001/dev/<app>:$TAG .
 docker push localhost:5001/dev/<app>:$TAG
-kustomize edit set image localhost:5001/dev/<app>=localhost:5001/dev/<app>:$TAG
-kubectl apply -k k8s
+cd k8s && kustomize edit set image localhost:5001/dev/<app>=localhost:5001/dev/<app>:$TAG
+kubectl apply -k .
 ```
 
 ## Limits

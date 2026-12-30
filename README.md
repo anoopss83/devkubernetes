@@ -1,0 +1,58 @@
+# devkubernetes
+
+A local Kubernetes cluster for development and testing, built on [kind](https://kind.sigs.k8s.io/). One idempotent command creates or reconciles the cluster, and one command removes it.
+
+> **Status:** the design is complete and implementation has not started. See the tickets in [.scratch/dev-cluster/tickets/](.scratch/dev-cluster/tickets/).
+
+## What you get
+
+- One kind cluster named `devkube`, with kubeconfig context `kind-devkube`.
+- Traefik ingress, reachable on host port 80.
+- A local image registry at `localhost:5001`, which the cluster pulls from.
+- Apps at `http://<app>.localhost`. HTTP only, no port in the URL.
+
+## Requirements
+
+- **Hosts:** macOS (including Apple Silicon) with Docker Desktop, or Linux with Docker Engine. Windows and WSL2 are not supported.
+- **Resources:** at least 4 CPUs and 8 GB of memory. The free-disk figure is pending (ticket [018](.scratch/dev-cluster/tickets/018-measure-footprint.md)).
+- **Tools on `PATH`:** `docker`, `kind`, `kubectl`, `kustomize`, `helm`. `devkube up` checks for them and stops if one is missing. It does not install them.
+
+## Usage
+
+Planned commands, not yet implemented:
+
+```sh
+devkube up     # create or reconcile the cluster, registry, and ingress
+devkube down   # remove the cluster and the registry
+```
+
+Team defaults live in `devkube.yaml` at the repo root. Flags override the file.
+
+`devkube down` keeps images built on the host, so a rebuild after `up` does not need a new build.
+
+## Deploying an app
+
+Each app keeps its manifests in its own repo, with its own namespace and Ingress at `<app>.localhost`. The workflow below is pending ticket [016](.scratch/dev-cluster/tickets/016-developer-loop-with-sample-app.md).
+
+```sh
+TAG=$(git rev-parse --short HEAD)
+docker build -t localhost:5001/dev/<app>:$TAG .
+docker push localhost:5001/dev/<app>:$TAG
+kustomize edit set image localhost:5001/dev/<app>=localhost:5001/dev/<app>:$TAG
+kubectl apply -k k8s
+```
+
+## Limits
+
+- Access is from the host only, over HTTP. HTTPS, LAN access, and trusted certificates are out of scope.
+- Harbor is not used. The registry is a plain `registry:3` container.
+
+## Documentation
+
+- [requirements.md](requirements.md): scope and must-haves.
+- [design.md](design.md): architecture, `up` and `down` steps, and acceptance checks.
+- [.scratch/dev-cluster/](.scratch/dev-cluster/): the planning record, including the wayfinder map and research notes.
+
+## Contributing
+
+Repo conventions for agents and contributors are in [AGENTS.md](AGENTS.md) and [.agents/conventions/git.md](.agents/conventions/git.md). Work on a branch, not on `main`, and open a pull request.

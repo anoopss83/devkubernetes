@@ -299,16 +299,51 @@ func TestHTTPProbeReturnsStatus(t *testing.T) {
 	}
 }
 
-func TestDownDeletesCluster(t *testing.T) {
+func TestDownDeletesClusterAndRegistryWithItsVolume(t *testing.T) {
+	f := newFakeRunner()
+	f.stdout["docker ps"] = "3f2a9c1b\n"
+
+	if err := down(f.run, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{
+		"kind delete cluster --name devkube",
+		"docker ps -aq --filter name=^kind-registry$",
+		"docker rm -fv kind-registry",
+	}
+	if !reflect.DeepEqual(f.calls, want) {
+		t.Errorf("calls = %q, want %q", f.calls, want)
+	}
+}
+
+func TestDownSkipsRegistryRemovalWhenAbsent(t *testing.T) {
 	f := newFakeRunner()
 
 	if err := down(f.run, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 
-	want := []string{"kind delete cluster --name devkube"}
+	want := []string{
+		"kind delete cluster --name devkube",
+		"docker ps -aq --filter name=^kind-registry$",
+	}
 	if !reflect.DeepEqual(f.calls, want) {
 		t.Errorf("calls = %q, want %q", f.calls, want)
+	}
+}
+
+func TestDownStopsBeforeRegistryWhenClusterDeleteFails(t *testing.T) {
+	f := newFakeRunner()
+	f.failures["kind delete"] = errors.New("boom")
+
+	if err := down(f.run, io.Discard); err == nil {
+		t.Fatal("down() error = nil, want error from kind delete")
+	}
+	for _, c := range f.calls {
+		if strings.HasPrefix(c, "docker ") {
+			t.Errorf("docker ran after kind delete failed: %q", c)
+		}
 	}
 }
 

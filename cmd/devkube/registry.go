@@ -24,11 +24,11 @@ const registryHostsTOML = `[host."http://kind-registry:5000"]
 `
 
 func ensureRegistry(run execFunc, cfg config, out io.Writer) error {
-	var ps bytes.Buffer
-	if err := run(&ps, "docker", "ps", "-aq", "--filter", "name=^"+registryName+"$"); err != nil {
-		return fmt.Errorf("look up registry container: %w", err)
+	existing, err := findRegistry(run)
+	if err != nil {
+		return err
 	}
-	if strings.TrimSpace(ps.String()) == "" {
+	if existing == "" {
 		bind := fmt.Sprintf("127.0.0.1:%d:5000", cfg.Registry.Port)
 		if err := run(out, "docker", "run", "-d", "--restart=always", "-p", bind,
 			"--network", "bridge", "--name", registryName, "registry:3"); err != nil {
@@ -40,6 +40,28 @@ func ensureRegistry(run execFunc, cfg config, out io.Writer) error {
 		}
 	}
 	return connectRegistry(run, out)
+}
+
+func findRegistry(run execFunc) (string, error) {
+	var ps bytes.Buffer
+	if err := run(&ps, "docker", "ps", "-aq", "--filter", "name=^"+registryName+"$"); err != nil {
+		return "", fmt.Errorf("look up registry container: %w", err)
+	}
+	return strings.TrimSpace(ps.String()), nil
+}
+
+func removeRegistry(run execFunc, out io.Writer) error {
+	existing, err := findRegistry(run)
+	if err != nil {
+		return err
+	}
+	if existing == "" {
+		return nil
+	}
+	if err := run(out, "docker", "rm", "-fv", registryName); err != nil {
+		return fmt.Errorf("remove registry container: %w", err)
+	}
+	return nil
 }
 
 func connectRegistry(run execFunc, out io.Writer) error {

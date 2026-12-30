@@ -30,6 +30,7 @@ Refined `requirements.md` and an implementation-ready design document for a deve
   - **Superseded:** image names `host.docker.internal/dev/<app>:<tag>` and the Harbor `dev` project. Images are now `localhost:5001/dev/<app>:<tag>`.
 - [Requirements revised](tickets/008-grilling-refine-requirements.md): host registry instead of Harbor. Requirements also record one cluster per host, a minimum of 4 CPUs and 8 GB, required and checked prerequisites, and test runs sharing the dev cluster. See [requirements.md](../../requirements.md).
 - Design decisions confirmed by the user: teardown keeps images in the host's Docker daemon, `up` stops with a recreate message instead of recreating a cluster without `config_path`, the CLI is named `devkube`, and the registry port is configurable while the HTTP port is fixed at 80.
+- Implementation tickets: [009](tickets/009-cluster-up-and-down.md) to [018](tickets/018-measure-footprint.md), split from the design. Ticket 017 runs on the user's Linux machine. The CLI source lives in `cmd/devkube`.
 - [Design document](../../design.md): draft for implementation. Covers the bootstrap steps, config, teardown, the image and deploy workflow, acceptance checks, and what is still unverified.
 
 ## Not yet specified

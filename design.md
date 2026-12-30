@@ -47,7 +47,7 @@ Pins live in the config file (see below), so teams can change them in one place.
 
 ## CLI
 
-A Go binary, `devkube`, with two subcommands.
+A Go binary, `devkube`, with two subcommands. Source lives in `cmd/devkube`.
 
 - `devkube up`: create or reconcile the cluster. Idempotent.
 - `devkube down`: remove the cluster and the registry with its images. Host Docker images are kept. Idempotent.
@@ -207,7 +207,6 @@ Automated test runs use the same cluster as development. How tests deploy and is
 - `local-registry-hosting` ConfigMap discovery: applied, not checked against a tool that uses it.
 - Whether the kind node restarts after a Docker Desktop restart.
 - Full app loop with `kustomize edit set image` and `kubectl apply -k`.
-- Location of the CLI source inside this repo.
 
 ## Out of scope
 

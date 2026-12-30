@@ -15,7 +15,7 @@ func main() {
 	var err error
 	switch os.Args[1] {
 	case "up":
-		err = up(execRun, httpProbe, os.Stdout)
+		err = up(execRun, httpProbe, productionHost(), os.Stdout)
 	case "down":
 		err = down(execRun, os.Stdout)
 	default:

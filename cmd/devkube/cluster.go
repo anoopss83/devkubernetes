@@ -29,7 +29,10 @@ type execFunc func(stdout io.Writer, name string, args ...string) error
 
 type probeFunc func(url string) (int, error)
 
-func up(run execFunc, probe probeFunc, out io.Writer) error {
+func up(run execFunc, probe probeFunc, host hostFuncs, out io.Writer) error {
+	if err := preflight(run, host); err != nil {
+		return err
+	}
 	dir, err := os.MkdirTemp("", "devkube-")
 	if err != nil {
 		return err

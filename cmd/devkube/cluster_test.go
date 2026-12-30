@@ -7,18 +7,25 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 )
 
 type fakeRunner struct {
-	clusters  string
-	createErr error
-	helmErr   error
-	calls     []string
-	config    string
-	values    string
+	stdout   map[string]string
+	failures map[string]error
+	calls    []string
+	files    map[string]string
+}
+
+func newFakeRunner() *fakeRunner {
+	return &fakeRunner{
+		stdout:   map[string]string{},
+		failures: map[string]error{},
+		files:    map[string]string{},
+	}
 }
 
 func (f *fakeRunner) run(stdout io.Writer, name string, args ...string) error {
@@ -26,24 +33,23 @@ func (f *fakeRunner) run(stdout io.Writer, name string, args ...string) error {
 	for i, a := range shown {
 		if a == "--config" || a == "-f" {
 			data, _ := os.ReadFile(shown[i+1])
-			if a == "--config" {
-				f.config = string(data)
-				shown[i+1] = "CONFIG"
-			} else {
-				f.values = string(data)
-				shown[i+1] = "VALUES"
-			}
+			base := filepath.Base(shown[i+1])
+			f.files[base] = string(data)
+			shown[i+1] = base
 		}
 	}
-	f.calls = append(f.calls, strings.Join(shown, " "))
+	cmd := strings.Join(shown, " ")
+	f.calls = append(f.calls, cmd)
 
-	switch {
-	case name == "helm":
-		return f.helmErr
-	case args[0] == "get":
-		io.WriteString(stdout, f.clusters)
-	case args[0] == "create":
-		return f.createErr
+	for prefix, out := range f.stdout {
+		if strings.HasPrefix(cmd, prefix) {
+			io.WriteString(stdout, out)
+		}
+	}
+	for prefix, err := range f.failures {
+		if strings.HasPrefix(cmd, prefix) {
+			return err
+		}
 	}
 	return nil
 }
@@ -52,44 +58,54 @@ func probeReturning(status int, err error) probeFunc {
 	return func(string) (int, error) { return status, err }
 }
 
+var registryCalls = []string{
+	"docker ps -aq --filter name=^kind-registry$",
+	"docker run -d --restart=always -p 127.0.0.1:5001:5000 --network bridge --name kind-registry registry:3",
+	"docker network inspect kind -f {{range .Containers}}{{.Name}} {{end}}",
+	"docker network connect kind kind-registry",
+	"kind get nodes --name devkube",
+	"kubectl --context kind-devkube apply -f local-registry-hosting.yaml",
+}
+
 var traefikCalls = []string{
 	"helm repo add --force-update traefik https://traefik.github.io/charts",
 	"helm repo update traefik",
-	"helm upgrade --install traefik traefik/traefik --version 43.4.0 --namespace traefik --create-namespace --kube-context kind-devkube -f VALUES",
+	"helm upgrade --install traefik traefik/traefik --version 43.4.0 --namespace traefik --create-namespace --kube-context kind-devkube -f traefik-values.yaml",
 	"kubectl --context kind-devkube -n traefik rollout status deployment/traefik --timeout=180s",
 }
 
 func TestUpCreatesClusterAndInstallsTraefikWhenAbsent(t *testing.T) {
-	f := &fakeRunner{}
+	f := newFakeRunner()
 
 	if err := up(f.run, probeReturning(404, nil), io.Discard); err != nil {
 		t.Fatal(err)
 	}
 
-	want := append([]string{
+	want := append(append([]string{
 		"kind get clusters",
-		"kind create cluster --name devkube --config CONFIG",
-	}, traefikCalls...)
+		"kind create cluster --name devkube --config kind-config.yaml",
+	}, registryCalls...), traefikCalls...)
 	if !reflect.DeepEqual(f.calls, want) {
 		t.Errorf("calls = %q, want %q", f.calls, want)
 	}
-	if f.config != kindConfig {
+	if f.files["kind-config.yaml"] != kindConfig {
 		t.Errorf("config passed to kind differs from the embedded kind config")
 	}
-	if f.values != traefikValues {
+	if f.files["traefik-values.yaml"] != traefikValues {
 		t.Errorf("values passed to helm differ from the embedded traefik values")
 	}
 }
 
 func TestUpSkipsCreateButStillInstallsTraefikWhenClusterExists(t *testing.T) {
-	f := &fakeRunner{clusters: "other\ndevkube\n"}
+	f := newFakeRunner()
+	f.stdout["kind get clusters"] = "other\ndevkube\n"
 	var out bytes.Buffer
 
 	if err := up(f.run, probeReturning(404, nil), &out); err != nil {
 		t.Fatal(err)
 	}
 
-	want := append([]string{"kind get clusters"}, traefikCalls...)
+	want := append(append([]string{"kind get clusters"}, registryCalls...), traefikCalls...)
 	if !reflect.DeepEqual(f.calls, want) {
 		t.Errorf("calls = %q, want %q", f.calls, want)
 	}
@@ -99,15 +115,39 @@ func TestUpSkipsCreateButStillInstallsTraefikWhenClusterExists(t *testing.T) {
 }
 
 func TestUpReturnsCreateError(t *testing.T) {
-	f := &fakeRunner{createErr: errors.New("boom")}
+	f := newFakeRunner()
+	f.failures["kind create"] = errors.New("boom")
 
 	if err := up(f.run, probeReturning(404, nil), io.Discard); err == nil {
 		t.Fatal("up() error = nil, want error from kind create")
 	}
 }
 
+func TestUpStopsBeforeTraefikWhenRegistryFails(t *testing.T) {
+	f := newFakeRunner()
+	f.failures["docker run"] = errors.New("boom")
+	probed := false
+	probe := func(string) (int, error) {
+		probed = true
+		return 404, nil
+	}
+
+	if err := up(f.run, probe, io.Discard); err == nil {
+		t.Fatal("up() error = nil, want error from docker run")
+	}
+	for _, c := range f.calls {
+		if strings.HasPrefix(c, "helm ") {
+			t.Errorf("helm ran after the registry failed: %q", c)
+		}
+	}
+	if probed {
+		t.Error("smoke check ran after the registry failed")
+	}
+}
+
 func TestUpStopsBeforeSmokeCheckWhenHelmFails(t *testing.T) {
-	f := &fakeRunner{helmErr: errors.New("boom")}
+	f := newFakeRunner()
+	f.failures["helm"] = errors.New("boom")
 	probed := false
 	probe := func(string) (int, error) {
 		probed = true
@@ -123,7 +163,7 @@ func TestUpStopsBeforeSmokeCheckWhenHelmFails(t *testing.T) {
 }
 
 func TestUpFailsWhenPort80RefusesConnection(t *testing.T) {
-	f := &fakeRunner{}
+	f := newFakeRunner()
 
 	err := up(f.run, probeReturning(0, errors.New("connection refused")), io.Discard)
 	if err == nil {
@@ -135,7 +175,7 @@ func TestUpFailsWhenPort80RefusesConnection(t *testing.T) {
 }
 
 func TestUpFailsWhenPort80ReturnsNonTraefikStatus(t *testing.T) {
-	f := &fakeRunner{}
+	f := newFakeRunner()
 
 	if err := up(f.run, probeReturning(200, nil), io.Discard); err == nil {
 		t.Fatal("up() error = nil, want smoke check failure for status 200")
@@ -158,7 +198,7 @@ func TestHTTPProbeReturnsStatus(t *testing.T) {
 }
 
 func TestDownDeletesCluster(t *testing.T) {
-	f := &fakeRunner{}
+	f := newFakeRunner()
 
 	if err := down(f.run, io.Discard); err != nil {
 		t.Fatal(err)

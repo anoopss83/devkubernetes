@@ -52,6 +52,15 @@ func up(run execFunc, probe probeFunc, out io.Writer) error {
 		}
 	}
 
+	if err := ensureRegistry(run, out); err != nil {
+		return err
+	}
+	if err := mapRegistryOnNodes(run, out); err != nil {
+		return err
+	}
+	if err := applyRegistryHosting(run, dir, out); err != nil {
+		return err
+	}
 	if err := installTraefik(run, dir, out); err != nil {
 		return err
 	}

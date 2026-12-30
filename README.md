@@ -14,7 +14,7 @@ A local Kubernetes cluster for development and testing, built on [kind](https://
 ## Requirements
 
 - **Hosts:** macOS (including Apple Silicon) with Docker Desktop, or Linux with Docker Engine. Windows and WSL2 are not supported.
-- **Resources:** at least 4 CPUs and 8 GB of memory. The free-disk figure is pending (ticket [018](.scratch/dev-cluster/tickets/018-measure-footprint.md)).
+- **Resources:** at least 4 CPUs and 8 GB of memory, and at least 10 GB of free disk (20 GB recommended). The measurements are in [requirements.md](requirements.md#measured-footprint).
 - **Tools on `PATH`:** `docker`, `kind`, `kubectl`, `kustomize`, `helm`. `devkube up` checks for them and stops if one is missing. It does not install them.
 
 ## Usage

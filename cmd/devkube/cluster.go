@@ -5,41 +5,112 @@ import (
 	_ "embed"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
-const clusterName = "devkube"
+const (
+	clusterName         = "devkube"
+	kubeContext         = "kind-devkube"
+	traefikChartVersion = "43.4.0"
+	smokeURL            = "http://localhost:80/"
+)
 
 //go:embed kind-config.yaml
 var kindConfig string
 
+//go:embed traefik-values.yaml
+var traefikValues string
+
 type execFunc func(stdout io.Writer, name string, args ...string) error
 
-func up(run execFunc, out io.Writer) error {
-	var list bytes.Buffer
-	if err := run(&list, "kind", "get", "clusters"); err != nil {
-		return fmt.Errorf("list kind clusters: %w", err)
-	}
-	for _, name := range strings.Fields(list.String()) {
-		if name == clusterName {
-			fmt.Fprintf(out, "cluster %q already exists\n", clusterName)
-			return nil
-		}
-	}
+type probeFunc func(url string) (int, error)
 
+func up(run execFunc, probe probeFunc, out io.Writer) error {
 	dir, err := os.MkdirTemp("", "devkube-")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(dir)
 
-	cfg := filepath.Join(dir, "kind-config.yaml")
-	if err := os.WriteFile(cfg, []byte(kindConfig), 0o600); err != nil {
+	var list bytes.Buffer
+	if err := run(&list, "kind", "get", "clusters"); err != nil {
+		return fmt.Errorf("list kind clusters: %w", err)
+	}
+	if hasCluster(list.String(), clusterName) {
+		fmt.Fprintf(out, "cluster %q already exists\n", clusterName)
+	} else {
+		cfg := filepath.Join(dir, "kind-config.yaml")
+		if err := os.WriteFile(cfg, []byte(kindConfig), 0o600); err != nil {
+			return err
+		}
+		if err := run(out, "kind", "create", "cluster", "--name", clusterName, "--config", cfg); err != nil {
+			return err
+		}
+	}
+
+	if err := installTraefik(run, dir, out); err != nil {
 		return err
 	}
-	return run(out, "kind", "create", "cluster", "--name", clusterName, "--config", cfg)
+	return smokeCheck(probe)
+}
+
+func hasCluster(list, name string) bool {
+	for _, c := range strings.Fields(list) {
+		if c == name {
+			return true
+		}
+	}
+	return false
+}
+
+func installTraefik(run execFunc, dir string, out io.Writer) error {
+	values := filepath.Join(dir, "traefik-values.yaml")
+	if err := os.WriteFile(values, []byte(traefikValues), 0o600); err != nil {
+		return err
+	}
+	if err := run(out, "helm", "repo", "add", "--force-update", "traefik", "https://traefik.github.io/charts"); err != nil {
+		return fmt.Errorf("add traefik helm repo: %w", err)
+	}
+	if err := run(out, "helm", "repo", "update", "traefik"); err != nil {
+		return fmt.Errorf("update traefik helm repo: %w", err)
+	}
+	if err := run(out, "helm", "upgrade", "--install", "traefik", "traefik/traefik",
+		"--version", traefikChartVersion,
+		"--namespace", "traefik", "--create-namespace",
+		"--kube-context", kubeContext,
+		"-f", values); err != nil {
+		return fmt.Errorf("install traefik: %w", err)
+	}
+	if err := run(out, "kubectl", "--context", kubeContext, "-n", "traefik",
+		"rollout", "status", "deployment/traefik", "--timeout=180s"); err != nil {
+		return fmt.Errorf("wait for traefik: %w", err)
+	}
+	return nil
+}
+
+func smokeCheck(probe probeFunc) error {
+	status, err := probe(smokeURL)
+	if err != nil {
+		return fmt.Errorf("traefik is not answering on %s: %w", smokeURL, err)
+	}
+	if status != http.StatusNotFound {
+		return fmt.Errorf("%s returned %d, want 404 from traefik", smokeURL, status)
+	}
+	return nil
+}
+
+func httpProbe(url string) (int, error) {
+	client := http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Get(url)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	return resp.StatusCode, nil
 }
 
 func down(run execFunc, out io.Writer) error {

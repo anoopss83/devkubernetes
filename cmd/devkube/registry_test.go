@@ -11,7 +11,7 @@ import (
 func TestEnsureRegistryStartsContainerWhenAbsent(t *testing.T) {
 	f := newFakeRunner()
 
-	if err := ensureRegistry(f.run, io.Discard); err != nil {
+	if err := ensureRegistry(f.run, defaultConfig(), io.Discard); err != nil {
 		t.Fatal(err)
 	}
 
@@ -31,7 +31,7 @@ func TestEnsureRegistryLeavesExistingContainerAlone(t *testing.T) {
 	f.stdout["docker ps"] = "3f2a9c1b\n"
 	f.stdout["docker network inspect"] = "devkube-control-plane kind-registry \n"
 
-	if err := ensureRegistry(f.run, io.Discard); err != nil {
+	if err := ensureRegistry(f.run, defaultConfig(), io.Discard); err != nil {
 		t.Fatal(err)
 	}
 
@@ -47,7 +47,7 @@ func TestEnsureRegistryStartsExistingStoppedContainer(t *testing.T) {
 	f.stdout["docker ps"] = "3f2a9c1b\n"
 	f.stdout["docker network inspect"] = "devkube-control-plane kind-registry \n"
 
-	if err := ensureRegistry(f.run, io.Discard); err != nil {
+	if err := ensureRegistry(f.run, defaultConfig(), io.Discard); err != nil {
 		t.Fatal(err)
 	}
 
@@ -65,7 +65,7 @@ func TestEnsureRegistryConnectsWhenNotOnKindNetwork(t *testing.T) {
 	f := newFakeRunner()
 	f.stdout["docker network inspect"] = "devkube-control-plane \n"
 
-	if err := ensureRegistry(f.run, io.Discard); err != nil {
+	if err := ensureRegistry(f.run, defaultConfig(), io.Discard); err != nil {
 		t.Fatal(err)
 	}
 
@@ -79,7 +79,7 @@ func TestEnsureRegistryReturnsRunError(t *testing.T) {
 	f := newFakeRunner()
 	f.failures["docker run"] = errors.New("port is allocated")
 
-	if err := ensureRegistry(f.run, io.Discard); err == nil {
+	if err := ensureRegistry(f.run, defaultConfig(), io.Discard); err == nil {
 		t.Fatal("ensureRegistry() error = nil, want error from docker run")
 	}
 }
@@ -88,7 +88,7 @@ func TestMapRegistryOnEveryNode(t *testing.T) {
 	f := newFakeRunner()
 	f.stdout["kind get nodes"] = "devkube-control-plane\ndevkube-worker\n"
 
-	if err := mapRegistryOnNodes(f.run, io.Discard); err != nil {
+	if err := mapRegistryOnNodes(f.run, defaultConfig(), io.Discard); err != nil {
 		t.Fatal(err)
 	}
 
@@ -123,7 +123,7 @@ func TestMapRegistryFailsWhenNodeWriteFails(t *testing.T) {
 	f.stdout["kind get nodes"] = "devkube-control-plane\n"
 	f.failures["docker exec"] = errors.New("no such container")
 
-	if err := mapRegistryOnNodes(f.run, io.Discard); err == nil {
+	if err := mapRegistryOnNodes(f.run, defaultConfig(), io.Discard); err == nil {
 		t.Fatal("mapRegistryOnNodes() error = nil, want error from docker exec")
 	}
 }
@@ -131,7 +131,7 @@ func TestMapRegistryFailsWhenNodeWriteFails(t *testing.T) {
 func TestApplyRegistryHostingConfigMap(t *testing.T) {
 	f := newFakeRunner()
 
-	if err := applyRegistryHosting(f.run, t.TempDir(), io.Discard); err != nil {
+	if err := applyRegistryHosting(f.run, t.TempDir(), defaultConfig(), io.Discard); err != nil {
 		t.Fatal(err)
 	}
 
@@ -139,15 +139,12 @@ func TestApplyRegistryHostingConfigMap(t *testing.T) {
 	if !reflect.DeepEqual(f.calls, want) {
 		t.Errorf("calls = %q, want %q", f.calls, want)
 	}
-	if f.files["local-registry-hosting.yaml"] != localRegistryHosting {
-		t.Errorf("applied file differs from the embedded ConfigMap")
-	}
 	for _, want := range []string{
 		"name: local-registry-hosting",
 		"namespace: kube-public",
 		`host: "localhost:5001"`,
 	} {
-		if !strings.Contains(localRegistryHosting, want) {
+		if !strings.Contains(f.files["local-registry-hosting.yaml"], want) {
 			t.Errorf("ConfigMap missing %q", want)
 		}
 	}

@@ -13,10 +13,9 @@ import (
 )
 
 const (
-	clusterName         = "devkube"
-	kubeContext         = "kind-devkube"
-	traefikChartVersion = "43.4.0"
-	smokeURL            = "http://localhost:80/"
+	clusterName = "devkube"
+	kubeContext = "kind-devkube"
+	smokeURL    = "http://localhost:80/"
 )
 
 //go:embed kind-config.yaml
@@ -29,8 +28,8 @@ type execFunc func(stdout io.Writer, name string, args ...string) error
 
 type probeFunc func(url string) (int, error)
 
-func up(run execFunc, probe probeFunc, host hostFuncs, out io.Writer) error {
-	if err := preflight(run, host); err != nil {
+func up(run execFunc, probe probeFunc, host hostFuncs, cfg config, out io.Writer) error {
+	if err := preflight(run, host, cfg); err != nil {
 		return err
 	}
 	dir, err := os.MkdirTemp("", "devkube-")
@@ -46,25 +45,29 @@ func up(run execFunc, probe probeFunc, host hostFuncs, out io.Writer) error {
 	if hasCluster(list.String(), clusterName) {
 		fmt.Fprintf(out, "cluster %q already exists\n", clusterName)
 	} else {
-		cfg := filepath.Join(dir, "kind-config.yaml")
-		if err := os.WriteFile(cfg, []byte(kindConfig), 0o600); err != nil {
+		rendered, err := render(kindConfig, cfg)
+		if err != nil {
 			return err
 		}
-		if err := run(out, "kind", "create", "cluster", "--name", clusterName, "--config", cfg); err != nil {
+		cfgPath := filepath.Join(dir, "kind-config.yaml")
+		if err := os.WriteFile(cfgPath, []byte(rendered), 0o600); err != nil {
+			return err
+		}
+		if err := run(out, "kind", "create", "cluster", "--name", clusterName, "--config", cfgPath); err != nil {
 			return err
 		}
 	}
 
-	if err := ensureRegistry(run, out); err != nil {
+	if err := ensureRegistry(run, cfg, out); err != nil {
 		return err
 	}
-	if err := mapRegistryOnNodes(run, out); err != nil {
+	if err := mapRegistryOnNodes(run, cfg, out); err != nil {
 		return err
 	}
-	if err := applyRegistryHosting(run, dir, out); err != nil {
+	if err := applyRegistryHosting(run, dir, cfg, out); err != nil {
 		return err
 	}
-	if err := installTraefik(run, dir, out); err != nil {
+	if err := installTraefik(run, dir, cfg, out); err != nil {
 		return err
 	}
 	return smokeCheck(probe)
@@ -79,7 +82,7 @@ func hasCluster(list, name string) bool {
 	return false
 }
 
-func installTraefik(run execFunc, dir string, out io.Writer) error {
+func installTraefik(run execFunc, dir string, cfg config, out io.Writer) error {
 	values := filepath.Join(dir, "traefik-values.yaml")
 	if err := os.WriteFile(values, []byte(traefikValues), 0o600); err != nil {
 		return err
@@ -91,7 +94,7 @@ func installTraefik(run execFunc, dir string, out io.Writer) error {
 		return fmt.Errorf("update traefik helm repo: %w", err)
 	}
 	if err := run(out, "helm", "upgrade", "--install", "traefik", "traefik/traefik",
-		"--version", traefikChartVersion,
+		"--version", cfg.Traefik.ChartVersion,
 		"--namespace", "traefik", "--create-namespace",
 		"--kube-context", kubeContext,
 		"-f", values); err != nil {

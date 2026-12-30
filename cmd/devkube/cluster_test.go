@@ -77,7 +77,7 @@ var traefikCalls = []string{
 func TestUpCreatesClusterAndInstallsTraefikWhenAbsent(t *testing.T) {
 	f := newFakeRunner()
 
-	if err := up(f.run, probeReturning(404, nil), healthyHost, io.Discard); err != nil {
+	if err := up(f.run, probeReturning(404, nil), healthyHost, defaultConfig(), io.Discard); err != nil {
 		t.Fatal(err)
 	}
 
@@ -88,8 +88,12 @@ func TestUpCreatesClusterAndInstallsTraefikWhenAbsent(t *testing.T) {
 	if !reflect.DeepEqual(f.calls, want) {
 		t.Errorf("calls = %q, want %q", f.calls, want)
 	}
-	if f.files["kind-config.yaml"] != kindConfig {
-		t.Errorf("config passed to kind differs from the embedded kind config")
+	wantKind, err := render(kindConfig, defaultConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.files["kind-config.yaml"] != wantKind {
+		t.Errorf("config passed to kind differs from the rendered kind config")
 	}
 	if f.files["traefik-values.yaml"] != traefikValues {
 		t.Errorf("values passed to helm differ from the embedded traefik values")
@@ -101,7 +105,7 @@ func TestUpSkipsCreateButStillInstallsTraefikWhenClusterExists(t *testing.T) {
 	f.stdout["kind get clusters"] = "other\ndevkube\n"
 	var out bytes.Buffer
 
-	if err := up(f.run, probeReturning(404, nil), healthyHost, &out); err != nil {
+	if err := up(f.run, probeReturning(404, nil), healthyHost, defaultConfig(), &out); err != nil {
 		t.Fatal(err)
 	}
 
@@ -118,7 +122,7 @@ func TestUpReturnsCreateError(t *testing.T) {
 	f := newFakeRunner()
 	f.failures["kind create"] = errors.New("boom")
 
-	if err := up(f.run, probeReturning(404, nil), healthyHost, io.Discard); err == nil {
+	if err := up(f.run, probeReturning(404, nil), healthyHost, defaultConfig(), io.Discard); err == nil {
 		t.Fatal("up() error = nil, want error from kind create")
 	}
 }
@@ -132,7 +136,7 @@ func TestUpStopsBeforeTraefikWhenRegistryFails(t *testing.T) {
 		return 404, nil
 	}
 
-	if err := up(f.run, probe, healthyHost, io.Discard); err == nil {
+	if err := up(f.run, probe, healthyHost, defaultConfig(), io.Discard); err == nil {
 		t.Fatal("up() error = nil, want error from docker run")
 	}
 	for _, c := range f.calls {
@@ -154,7 +158,7 @@ func TestUpStopsBeforeSmokeCheckWhenHelmFails(t *testing.T) {
 		return 404, nil
 	}
 
-	if err := up(f.run, probe, healthyHost, io.Discard); err == nil {
+	if err := up(f.run, probe, healthyHost, defaultConfig(), io.Discard); err == nil {
 		t.Fatal("up() error = nil, want error from helm")
 	}
 	if probed {
@@ -165,7 +169,7 @@ func TestUpStopsBeforeSmokeCheckWhenHelmFails(t *testing.T) {
 func TestUpFailsWhenPort80RefusesConnection(t *testing.T) {
 	f := newFakeRunner()
 
-	err := up(f.run, probeReturning(0, errors.New("connection refused")), healthyHost, io.Discard)
+	err := up(f.run, probeReturning(0, errors.New("connection refused")), healthyHost, defaultConfig(), io.Discard)
 	if err == nil {
 		t.Fatal("up() error = nil, want smoke check failure")
 	}
@@ -177,7 +181,7 @@ func TestUpFailsWhenPort80RefusesConnection(t *testing.T) {
 func TestUpFailsWhenPort80ReturnsNonTraefikStatus(t *testing.T) {
 	f := newFakeRunner()
 
-	if err := up(f.run, probeReturning(200, nil), healthyHost, io.Discard); err == nil {
+	if err := up(f.run, probeReturning(200, nil), healthyHost, defaultConfig(), io.Discard); err == nil {
 		t.Fatal("up() error = nil, want smoke check failure for status 200")
 	}
 }

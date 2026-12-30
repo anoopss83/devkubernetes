@@ -1,0 +1,6 @@
+registry:
+  port: 5001
+traefik:
+  chartVersion: "43.4.0"
+kind:
+  nodeImage: kindest/node:v1.35.0

@@ -38,7 +38,7 @@ func portInUse(addr string) bool {
 	return true
 }
 
-func preflight(run execFunc, host hostFuncs) error {
+func preflight(run execFunc, host hostFuncs, cfg config) error {
 	var info bytes.Buffer
 	if err := run(&info, "docker", "info", "--format", "{{.NCPU}} {{.MemTotal}}"); err != nil {
 		return fmt.Errorf("Docker runtime is not running: %w", err)
@@ -67,7 +67,7 @@ func preflight(run execFunc, host hostFuncs) error {
 	if err := checkPort(run, host, 80, controlPlane, "80/tcp"); err != nil {
 		return err
 	}
-	return checkPort(run, host, 5001, registryName, "5000/tcp")
+	return checkPort(run, host, cfg.Registry.Port, registryName, "5000/tcp")
 }
 
 func checkPort(run execFunc, host hostFuncs, port int, owner, containerPort string) error {

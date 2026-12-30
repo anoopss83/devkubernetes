@@ -194,5 +194,8 @@ func httpProbe(url string) (int, error) {
 }
 
 func down(run execFunc, out io.Writer) error {
-	return run(out, "kind", "delete", "cluster", "--name", clusterName)
+	if err := run(out, "kind", "delete", "cluster", "--name", clusterName); err != nil {
+		return fmt.Errorf("delete kind cluster: %w", err)
+	}
+	return removeRegistry(run, out)
 }

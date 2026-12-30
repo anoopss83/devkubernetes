@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -11,6 +12,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 type fakeRunner struct {
@@ -22,7 +25,10 @@ type fakeRunner struct {
 
 func newFakeRunner() *fakeRunner {
 	return &fakeRunner{
-		stdout:   map[string]string{"docker info": "16 8589934592\n"},
+		stdout: map[string]string{
+			"docker info": "16 8589934592\n",
+			"helm list":   "[]",
+		},
 		failures: map[string]error{},
 		files:    map[string]string{},
 	}
@@ -68,6 +74,7 @@ var registryCalls = []string{
 }
 
 var traefikCalls = []string{
+	"helm list -n traefik --kube-context kind-devkube -o json",
 	"helm repo add --force-update traefik https://traefik.github.io/charts",
 	"helm repo update traefik",
 	"helm upgrade --install traefik traefik/traefik --version 43.4.0 --namespace traefik --create-namespace --kube-context kind-devkube -f traefik-values.yaml",
@@ -109,12 +116,103 @@ func TestUpSkipsCreateButStillInstallsTraefikWhenClusterExists(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := concat(preflightCalls, []string{"kind get clusters"}, registryCalls, traefikCalls)
+	want := concat(preflightCalls, []string{
+		"kind get clusters",
+		"docker exec devkube-control-plane sh -c " + containerdPatchCheck,
+	}, registryCalls, traefikCalls)
 	if !reflect.DeepEqual(f.calls, want) {
 		t.Errorf("calls = %q, want %q", f.calls, want)
 	}
 	if !strings.Contains(out.String(), "already exists") {
 		t.Errorf("output = %q, want a message that the cluster already exists", out.String())
+	}
+}
+
+func helmRelease(chart string) string {
+	return `[{"name":"traefik","namespace":"traefik","status":"deployed","chart":"` + chart + `"}]`
+}
+
+func valuesJSON(t *testing.T, src string) string {
+	t.Helper()
+	var v any
+	if err := yaml.Unmarshal([]byte(src), &v); err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func hasCallWithPrefix(calls []string, prefix string) bool {
+	for _, c := range calls {
+		if strings.HasPrefix(c, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestUpChangesNothingOnHealthyEnvironment(t *testing.T) {
+	f := newFakeRunner()
+	f.stdout["kind get clusters"] = "devkube\n"
+	f.stdout["docker ps"] = "4f1c2b\n"
+	f.stdout["docker network inspect"] = "devkube-control-plane kind-registry \n"
+	f.stdout["helm list"] = helmRelease("traefik-43.4.0")
+	f.stdout["helm get values"] = valuesJSON(t, traefikValues)
+
+	if err := up(f.run, probeReturning(404, nil), healthyHost, defaultConfig(), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	for _, prefix := range []string{"kind create", "docker run", "docker network connect", "helm repo ", "helm upgrade"} {
+		if hasCallWithPrefix(f.calls, prefix) {
+			t.Errorf("up changed the environment on a healthy run: call with prefix %q", prefix)
+		}
+	}
+}
+
+func TestUpReinstallsTraefikWhenChartVersionChanges(t *testing.T) {
+	f := newFakeRunner()
+	f.stdout["kind get clusters"] = "devkube\n"
+	f.stdout["helm list"] = helmRelease("traefik-43.3.0")
+	f.stdout["helm get values"] = valuesJSON(t, traefikValues)
+
+	if err := up(f.run, probeReturning(404, nil), healthyHost, defaultConfig(), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if !hasCallWithPrefix(f.calls, "helm upgrade --install traefik traefik/traefik --version 43.4.0 ") {
+		t.Errorf("calls = %q, want a helm upgrade to chart 43.4.0", f.calls)
+	}
+}
+
+func TestUpReinstallsTraefikWhenValuesChange(t *testing.T) {
+	f := newFakeRunner()
+	f.stdout["kind get clusters"] = "devkube\n"
+	f.stdout["helm list"] = helmRelease("traefik-43.4.0")
+	f.stdout["helm get values"] = "{}"
+
+	if err := up(f.run, probeReturning(404, nil), healthyHost, defaultConfig(), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if !hasCallWithPrefix(f.calls, "helm upgrade --install traefik traefik/traefik") {
+		t.Errorf("calls = %q, want a helm upgrade when the values differ", f.calls)
+	}
+}
+
+func TestUpStopsWhenClusterLacksContainerdPatch(t *testing.T) {
+	f := newFakeRunner()
+	f.stdout["kind get clusters"] = "devkube\n"
+	f.failures["docker exec devkube-control-plane"] = errors.New("exit status 1")
+
+	err := up(f.run, probeReturning(404, nil), healthyHost, defaultConfig(), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "devkube down") {
+		t.Fatalf("up() error = %v, want a message to run devkube down and then devkube up", err)
+	}
+	for _, prefix := range []string{"kind delete", "kind create", "docker run", "helm "} {
+		if hasCallWithPrefix(f.calls, prefix) {
+			t.Errorf("call with prefix %q ran after the containerd check failed", prefix)
+		}
 	}
 }
 

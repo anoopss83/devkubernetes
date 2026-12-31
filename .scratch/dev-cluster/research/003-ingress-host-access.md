@@ -1,6 +1,5 @@
 # Ingress and host-only HTTP access for kind
 
-Ticket: [003](../tickets/003-research-ingress-host-access.md) · Map: [dev cluster](../map.md)
 Date: 2026-12-28
 
 Scope: host-only plain HTTP into a kind cluster on macOS and Linux. HTTPS and LAN reachability are out of scope.

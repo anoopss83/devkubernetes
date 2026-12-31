@@ -1,6 +1,6 @@
 # Design: developer kind cluster
 
-Status: draft for implementation. Requirements are in [requirements.md](requirements.md). Decisions come from the wayfinder map in `.scratch/dev-cluster/`. Behavior marked **Verified** was checked on the prototype machine (macOS, Apple Silicon, Docker Desktop 29.9.3, kind v0.31.0, node image Kubernetes v1.35.0, Helm 4.3.3). Behavior marked **Unverified** must be checked during implementation.
+Status: implemented for macOS. Requirements are in [requirements.md](requirements.md). Decisions are recorded in the research notes in `.scratch/dev-cluster/research/`. Behavior marked **Verified** was checked on the prototype machine (macOS, Apple Silicon, Docker Desktop 29.9.3, kind v0.31.0, node image Kubernetes v1.35.0, Helm 4.3.3). Behavior marked **Unverified** has not been checked.
 
 ## Overview
 
@@ -18,8 +18,8 @@ Developers build images on the host with `docker build`, push them to `localhost
 
 ## Supported hosts and runtime
 
-- macOS (including Apple Silicon): Docker Desktop. **Verified** on this Mac.
-- Linux: rootful Docker Engine. **Unverified.**
+- macOS (including Apple Silicon): Docker Desktop. This is the only required target. **Verified** on this Mac.
+- Linux is not a required target and is not tested.
 - Colima on macOS is not part of this design. It was skipped, not tested.
 - Windows and WSL2 are out of scope.
 
@@ -193,13 +193,14 @@ Automated test runs use the same cluster as development. How tests deploy and is
 
 ## Acceptance checks for implementation
 
+Checks 1 to 6 run on macOS with Docker Desktop. They must all pass.
+
 1. Fresh machine, `devkube up`: cluster, registry, and Traefik all come up. `http://localhost:80/` returns 404 from Traefik.
 2. `devkube up` a second time: no changes, no errors.
 3. Build and push `localhost:5001/dev/<app>:<tag>`. A pod in the cluster pulls and runs it, and the registry log shows the node's GET.
 4. Apply the sample app with an Ingress at `<app>.localhost`. `curl http://<app>.localhost/` returns 200.
 5. `devkube down` followed by a second `devkube down`: no errors. No `devkube` cluster and no `kind-registry` container. Host images tagged `localhost:5001/dev/*` are still present.
 6. `devkube up` after `down`: a clean rebuild with the same results as step 1.
-7. Repeat on Linux with Docker Engine. Confirm `*.localhost` resolution.
 
 ## Unverified and open
 

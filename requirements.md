@@ -12,8 +12,8 @@ Developers need a Kubernetes cluster for development and testing on their dev ho
 
 ## Supported hosts
 
-- macOS, including Apple Silicon
-- Linux
+- macOS, including Apple Silicon. This is the only required target.
+- Linux is not a required target and is not tested.
 - Not Windows or WSL2
 
 ## Must have
@@ -52,14 +52,9 @@ Measured on macOS with Docker Desktop, whose VM has 7.7 GiB of memory. The clust
 
 An earlier reading included Harbor and unrelated developer volumes, so it is not used.
 
-## Definition of done
-
-- Refine requirements so that it is well understood by the agent
-- Create a design document which can be used for implementation.
-
 ## Out of scope
 
-- Implementation is out of scope currently. It can change later, after design is complete.
+- Linux hosts. Not a required target and not tested.
 - Windows and WSL2.
 - Access from other machines on the LAN.
 - HTTPS, and trusted or self-signed certificates.

@@ -2,22 +2,20 @@ package main
 
 import (
 	"bytes"
-	_ "embed"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	configfiles "github.com/anoopss83/devkubernetes/config"
 )
 
 const (
 	registryName = "kind-registry"
 	kindNetwork  = "kind"
 )
-
-//go:embed local-registry-hosting.yaml
-var localRegistryHosting string
 
 const registryHostsTOML = `[host."http://kind-registry:5000"]
   capabilities = ["pull", "resolve"]
@@ -94,7 +92,7 @@ func mapRegistryOnNodes(run execFunc, cfg config, out io.Writer) error {
 }
 
 func applyRegistryHosting(run execFunc, dir string, cfg config, out io.Writer) error {
-	rendered, err := render(localRegistryHosting, cfg)
+	rendered, err := render(configfiles.LocalRegistryHosting, cfg)
 	if err != nil {
 		return err
 	}

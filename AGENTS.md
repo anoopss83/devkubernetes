@@ -15,6 +15,7 @@ Developer Kubernetes cluster on kind, bootstrapped by one idempotent CLI (`devku
 
 | Directory | Purpose |
 |-----------|---------|
+| `config/` | Cluster templates (kind, Traefik, registry hosting) and team defaults (`devkube.yaml`) |
 | `.scratch/dev-cluster/` | Research notes and prototype manifests behind the design |
 
 ## Conventions

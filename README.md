@@ -26,7 +26,7 @@ devkube up     # create or reconcile the cluster, registry, and ingress
 devkube down   # remove the cluster and the registry
 ```
 
-Team defaults live in `devkube.yaml` at the repo root. Flags override the file.
+Team defaults live in `config/devkube.yaml`. Flags override the file. The cluster templates in `config/` are compiled into the binary.
 
 `devkube down` keeps images built on the host, so a rebuild after `up` does not need a new build.
 

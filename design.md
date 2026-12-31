@@ -52,7 +52,7 @@ A Go binary, `devkube`, with two subcommands. Source lives in `cmd/devkube`.
 - `devkube up`: create or reconcile the cluster. Idempotent.
 - `devkube down`: remove the cluster and the registry with its images. Host Docker images are kept. Idempotent.
 
-Config is a YAML file in the repo, `devkube.yaml`, holding team defaults. Flags override the file, and the file overrides built-in defaults.
+Config is a YAML file in the repo, `config/devkube.yaml`, holding team defaults. The cluster templates in `config/` are embedded in the binary. Flags override the file, and the file overrides built-in defaults.
 
 ```yaml
 registry:

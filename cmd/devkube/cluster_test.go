@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	configfiles "github.com/anoopss83/devkubernetes/config"
 	"gopkg.in/yaml.v3"
 )
 
@@ -95,14 +96,14 @@ func TestUpCreatesClusterAndInstallsTraefikWhenAbsent(t *testing.T) {
 	if !reflect.DeepEqual(f.calls, want) {
 		t.Errorf("calls = %q, want %q", f.calls, want)
 	}
-	wantKind, err := render(kindConfig, defaultConfig())
+	wantKind, err := render(configfiles.KindConfig, defaultConfig())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if f.files["kind-config.yaml"] != wantKind {
 		t.Errorf("config passed to kind differs from the rendered kind config")
 	}
-	if f.files["traefik-values.yaml"] != traefikValues {
+	if f.files["traefik-values.yaml"] != configfiles.TraefikValues {
 		t.Errorf("values passed to helm differ from the embedded traefik values")
 	}
 }
@@ -160,7 +161,7 @@ func TestUpChangesNothingOnHealthyEnvironment(t *testing.T) {
 	f.stdout["docker ps"] = "4f1c2b\n"
 	f.stdout["docker network inspect"] = "devkube-control-plane kind-registry \n"
 	f.stdout["helm list"] = helmRelease("traefik-43.4.0")
-	f.stdout["helm get values"] = valuesJSON(t, traefikValues)
+	f.stdout["helm get values"] = valuesJSON(t, configfiles.TraefikValues)
 
 	if err := up(f.run, probeReturning(404, nil), healthyHost, defaultConfig(), io.Discard); err != nil {
 		t.Fatal(err)
@@ -176,7 +177,7 @@ func TestUpReinstallsTraefikWhenChartVersionChanges(t *testing.T) {
 	f := newFakeRunner()
 	f.stdout["kind get clusters"] = "devkube\n"
 	f.stdout["helm list"] = helmRelease("traefik-43.3.0")
-	f.stdout["helm get values"] = valuesJSON(t, traefikValues)
+	f.stdout["helm get values"] = valuesJSON(t, configfiles.TraefikValues)
 
 	if err := up(f.run, probeReturning(404, nil), healthyHost, defaultConfig(), io.Discard); err != nil {
 		t.Fatal(err)
@@ -354,7 +355,7 @@ func TestKindConfigMapsPortAndSetsRegistryPath(t *testing.T) {
 		`listenAddress: "127.0.0.1"`,
 		`config_path = "/etc/containerd/certs.d"`,
 	} {
-		if !strings.Contains(kindConfig, want) {
+		if !strings.Contains(configfiles.KindConfig, want) {
 			t.Errorf("kind config missing %q", want)
 		}
 	}
@@ -366,7 +367,7 @@ func TestTraefikValuesServeHTTPOnPort80AsDefaultClass(t *testing.T) {
 		"websecure:\n    enabled: false",
 		"isDefaultClass: true",
 	} {
-		if !strings.Contains(traefikValues, want) {
+		if !strings.Contains(configfiles.TraefikValues, want) {
 			t.Errorf("traefik values missing %q", want)
 		}
 	}

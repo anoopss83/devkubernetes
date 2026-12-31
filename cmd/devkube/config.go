@@ -13,7 +13,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const configPath = "devkube.yaml"
+const configPath = "config/devkube.yaml"
 
 type config struct {
 	Registry registryConfig `yaml:"registry"`

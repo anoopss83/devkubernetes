@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	_ "embed"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -13,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	configfiles "github.com/anoopss83/devkubernetes/config"
 	"gopkg.in/yaml.v3"
 )
 
@@ -28,12 +28,6 @@ type helmReleaseEntry struct {
 	Status string `json:"status"`
 	Chart  string `json:"chart"`
 }
-
-//go:embed kind-config.yaml
-var kindConfig string
-
-//go:embed traefik-values.yaml
-var traefikValues string
 
 type execFunc func(stdout io.Writer, name string, args ...string) error
 
@@ -59,7 +53,7 @@ func up(run execFunc, probe probeFunc, host hostFuncs, cfg config, out io.Writer
 		}
 		fmt.Fprintf(out, "cluster %q already exists\n", clusterName)
 	} else {
-		rendered, err := render(kindConfig, cfg)
+		rendered, err := render(configfiles.KindConfig, cfg)
 		if err != nil {
 			return err
 		}
@@ -98,7 +92,7 @@ func hasCluster(list, name string) bool {
 
 func installTraefik(run execFunc, dir string, cfg config, out io.Writer) error {
 	values := filepath.Join(dir, "traefik-values.yaml")
-	if err := os.WriteFile(values, []byte(traefikValues), 0o600); err != nil {
+	if err := os.WriteFile(values, []byte(configfiles.TraefikValues), 0o600); err != nil {
 		return err
 	}
 	current, err := traefikCurrent(run, cfg)
@@ -147,7 +141,7 @@ func traefikCurrent(run execFunc, cfg config) (bool, error) {
 		if err := run(&got, "helm", "get", "values", "traefik", "-n", "traefik", "--kube-context", kubeContext, "-o", "json"); err != nil {
 			return false, fmt.Errorf("read traefik values: %w", err)
 		}
-		return sameValues(got.Bytes(), traefikValues)
+		return sameValues(got.Bytes(), configfiles.TraefikValues)
 	}
 	return false, nil
 }

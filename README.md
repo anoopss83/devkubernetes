@@ -39,8 +39,12 @@ TAG=$(git rev-parse --short HEAD)
 docker build -t localhost:5001/dev/<app>:$TAG .
 docker push localhost:5001/dev/<app>:$TAG
 cd k8s && kustomize edit set image localhost:5001/dev/<app>=localhost:5001/dev/<app>:$TAG
-kubectl apply -k .
+kustomize build . | grep 'image:'
+kubectl apply -k . --context kind-devkube
+kubectl -n <app> rollout status deploy/<app> --context kind-devkube
 ```
+
+Check the `kustomize build` output before you apply. The Deployment's image must be `localhost:5001/dev/<app>:$TAG`. `kustomize edit set image` only changes the `images:` entry whose name matches. Any other entry for this app in `kustomization.yaml` can rewrite the image to a tag that was never pushed. Remove such entries, then run the build again.
 
 ## Limits
 

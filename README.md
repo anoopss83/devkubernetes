@@ -2,7 +2,7 @@
 
 A local Kubernetes cluster for development and testing, built on [kind](https://kind.sigs.k8s.io/). One idempotent command creates or reconciles the cluster, and one command removes it.
 
-> **Status:** the design is complete and implementation has not started. See the tickets in [.scratch/dev-cluster/tickets/](.scratch/dev-cluster/tickets/).
+> **Status:** the bootstrap is implemented for macOS. See [requirements.md](requirements.md) and [design.md](design.md).
 
 ## What you get
 
@@ -13,13 +13,13 @@ A local Kubernetes cluster for development and testing, built on [kind](https://
 
 ## Requirements
 
-- **Hosts:** macOS (including Apple Silicon) with Docker Desktop, or Linux with Docker Engine. Windows and WSL2 are not supported.
+- **Hosts:** macOS (including Apple Silicon) with Docker Desktop is the only required target. Linux is not a required target. Windows and WSL2 are not supported.
 - **Resources:** at least 4 CPUs and 8 GB of memory, and at least 10 GB of free disk (20 GB recommended). The measurements are in [requirements.md](requirements.md#measured-footprint).
 - **Tools on `PATH`:** `docker`, `kind`, `kubectl`, `kustomize`, `helm`. `devkube up` checks for them and stops if one is missing. It does not install them.
 
 ## Usage
 
-Planned commands, not yet implemented:
+Commands:
 
 ```sh
 devkube up     # create or reconcile the cluster, registry, and ingress
@@ -51,7 +51,7 @@ kubectl apply -k .
 
 - [requirements.md](requirements.md): scope and must-haves.
 - [design.md](design.md): architecture, `up` and `down` steps, and acceptance checks.
-- [.scratch/dev-cluster/](.scratch/dev-cluster/): the planning record, including the wayfinder map and research notes.
+- [.scratch/dev-cluster/research/](.scratch/dev-cluster/research/): research notes behind the design decisions.
 
 ## Contributing
 

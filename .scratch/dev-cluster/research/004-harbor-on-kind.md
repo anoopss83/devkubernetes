@@ -1,6 +1,5 @@
 # Harbor inside kind over plain HTTP
 
-Ticket: [004](../tickets/004-research-harbor-on-kind.md). Map: [dev cluster](../map.md).
 Tags: **[UNVERIFIED]** = not confirmed by a running test or a source I could read in full.
 
 ## Recommendation
